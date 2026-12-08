@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: sweety_password
       POSTGRES_DB: sweety_db
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./server/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro

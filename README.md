@@ -38,6 +38,7 @@ Copy values from `.env.example` into `server/.env` and `client/.env.local`.
 cd server
 npm install
 npm run db:init
+npm run db:seed
 npm run dev
 ```
 
@@ -61,4 +62,4 @@ npm test
 ## Notes
 
 - **Frontend choice:** Used Next.js (a React framework) for the React frontend, connecting to the standalone Node.js + Express API.
-- Additional assumptions and future improvements will be documented here as features are completed.
+

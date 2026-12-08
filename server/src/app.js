@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { pool } from './db/pool.js';
+import authRoutes from './routes/authRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -14,24 +15,24 @@ export function createApp() {
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'sweety-api' });
+    return res.status(200).json({ status: 'ok', service: 'sweety-api' });
   });
 
-  app.get('/api/health/db', async (_req, res, next) => {
+  app.get('/api/health/db', async (_req, res) => {
     try {
       await pool.query('SELECT 1');
-      res.json({ status: 'ok', database: 'connected' });
-    } catch (err) {
-      next(err);
+      return res.status(200).json({ status: 'ok', database: 'connected' });
+    } catch (error) {
+      console.log(error);
+      return res.status(500).json({ error: error.message || 'Database connection failed.' });
     }
   });
 
-  app.use((err, _req, res, _next) => {
-    console.error(err);
-    res.status(err.status || 500).json({
-      error: err.message || 'Internal server error',
-    });
-  });
+
+
+  app.use('/api/auth', authRoutes);
+
+
 
   return app;
 }
