@@ -29,6 +29,25 @@ export function formatDisplayDate(dateStr) {
   }).format(date);
 }
 
+export function formatDateRange(startDate, endDate) {
+  if (!startDate || !endDate) return '';
+  if (startDate === endDate) return formatDisplayDate(startDate);
+
+  const [sYear] = startDate.split('-');
+  const [eYear] = endDate.split('-');
+  if (sYear === eYear) {
+    const [y, m, d] = startDate.split('-').map(Number);
+    const startShort = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(y, m - 1, d)));
+    return `${startShort} – ${formatDisplayDate(endDate)}`;
+  }
+
+  return `${formatDisplayDate(startDate)} – ${formatDisplayDate(endDate)}`;
+}
+
 export function validateName(name) {
   if (!name || !name.trim()) {
     return 'Name is required.';

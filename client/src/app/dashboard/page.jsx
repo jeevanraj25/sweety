@@ -10,6 +10,7 @@ import { Navbar } from '@/components/Navbar';
 import { SessionLoader } from '@/components/SessionLoader';
 import { ReadingForm } from '@/components/ReadingForm';
 import { ReadingsList } from '@/components/ReadingsList';
+import { ReportsSection } from '@/components/ReportsSection';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,8 @@ export default function DashboardPage() {
   const [selectedDate, setSelectedDate] = useState(() => getTodayDateString());
   const [allReadings, setAllReadings] = useState([]);
   const [loadingReadings, setLoadingReadings] = useState(true);
+  const [reports, setReports] = useState(null);
+  const [loadingReports, setLoadingReports] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [editingReading, setEditingReading] = useState(null);
 
@@ -45,9 +48,29 @@ export default function DashboardPage() {
     }
   }, [user]);
 
+  const fetchReports = useCallback(
+    async (targetDate) => {
+      if (!user) return;
+      setLoadingReports(true);
+      try {
+        const data = await apiRequest(`/reports?date=${encodeURIComponent(targetDate)}`);
+        setReports(data.reports || null);
+      } catch (err) {
+        setLoadError(err.message || 'Failed to load reports.');
+      } finally {
+        setLoadingReports(false);
+      }
+    },
+    [user]
+  );
+
   useEffect(() => {
     fetchReadings();
   }, [fetchReadings]);
+
+  useEffect(() => {
+    fetchReports(selectedDate);
+  }, [fetchReports, selectedDate]);
 
   async function handleSubmitReading({ id, date, slot, value }) {
     if (id) {
@@ -62,7 +85,7 @@ export default function DashboardPage() {
       });
     }
     setSelectedDate(date);
-    await fetchReadings();
+    await Promise.all([fetchReadings(), fetchReports(date)]);
   }
 
   async function handleDeleteReading(id) {
@@ -72,7 +95,7 @@ export default function DashboardPage() {
       if (editingReading?.id === id) {
         setEditingReading(null);
       }
-      await fetchReadings();
+      await Promise.all([fetchReadings(), fetchReports(selectedDate)]);
     } catch (err) {
       setLoadError(err.message || 'Failed to delete reading.');
     }
@@ -153,6 +176,8 @@ export default function DashboardPage() {
           }}
           onDelete={handleDeleteReading}
         />
+
+        <ReportsSection reports={reports} loadingReports={loadingReports} />
       </main>
     </div>
   );
