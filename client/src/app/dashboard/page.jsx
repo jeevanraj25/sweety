@@ -1,21 +1,29 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { AlertCircle, Calendar } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { apiRequest } from '@/lib/api';
+import { formatDisplayDate, getTodayDateString } from '@/lib/validation';
 import { Navbar } from '@/components/Navbar';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { SessionLoader } from '@/components/SessionLoader';
+import { ReadingForm } from '@/components/ReadingForm';
+import { ReadingsList } from '@/components/ReadingsList';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 
 export default function DashboardPage() {
   const router = useRouter();
   const { user, loading } = useAuth();
+
+  const [selectedDate, setSelectedDate] = useState(() => getTodayDateString());
+  const [allReadings, setAllReadings] = useState([]);
+  const [loadingReadings, setLoadingReadings] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [editingReading, setEditingReading] = useState(null);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -23,32 +31,128 @@ export default function DashboardPage() {
     }
   }, [user, loading, router]);
 
-  if (loading || !user) {
-    return (
-      <main className="flex min-h-screen items-center justify-center">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          <span>Checking session...</span>
-        </div>
-      </main>
-    );
+  const fetchReadings = useCallback(async () => {
+    if (!user) return;
+    setLoadingReadings(true);
+    setLoadError('');
+    try {
+      const data = await apiRequest('/readings');
+      setAllReadings(data.readings || []);
+    } catch (err) {
+      setLoadError(err.message || 'Failed to load readings.');
+    } finally {
+      setLoadingReadings(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    fetchReadings();
+  }, [fetchReadings]);
+
+  async function handleSubmitReading({ id, date, slot, value }) {
+    if (id) {
+      await apiRequest(`/readings/${id}`, {
+        method: 'PUT',
+        body: { date, slot, value },
+      });
+    } else {
+      await apiRequest('/readings', {
+        method: 'POST',
+        body: { date, slot, value },
+      });
+    }
+    setSelectedDate(date);
+    await fetchReadings();
   }
+
+  async function handleDeleteReading(id) {
+    setLoadError('');
+    try {
+      await apiRequest(`/readings/${id}`, { method: 'DELETE' });
+      if (editingReading?.id === id) {
+        setEditingReading(null);
+      }
+      await fetchReadings();
+    } catch (err) {
+      setLoadError(err.message || 'Failed to delete reading.');
+    }
+  }
+
+  if (loading || !user) {
+    return <SessionLoader message="Checking session..." />;
+  }
+
+  const dayReadings = allReadings.filter((r) => r.date === selectedDate);
+  const today = getTodayDateString();
 
   return (
     <div className="min-h-screen">
       <Navbar />
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <Card>
-          <CardHeader>
-            <CardTitle>Hello, {user.name}</CardTitle>
-            <CardDescription>
-              You are signed in as {user.email}. Readings management and reports will be added here next.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            Authentication step is complete — try logging out and logging back in or signing up a new user.
-          </CardContent>
-        </Card>
+
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Blood Glucose Tracker</h1>
+            <p className="text-sm text-muted-foreground">
+              Viewing {formatDisplayDate(selectedDate)}
+            </p>
+          </div>
+
+          <div className="flex items-end gap-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="dashboard-date" className="flex items-center gap-1.5 text-xs">
+                <Calendar className="h-3.5 w-3.5" />
+                Selected Date
+              </Label>
+              <Input
+                id="dashboard-date"
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  if (e.target.value) setSelectedDate(e.target.value);
+                }}
+                className="w-44"
+              />
+            </div>
+            {selectedDate !== today && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedDate(today)}
+              >
+                Today
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {loadError && (
+          <Alert variant="destructive">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <AlertDescription>{loadError}</AlertDescription>
+          </Alert>
+        )}
+
+        <ReadingForm
+          selectedDate={selectedDate}
+          editingReading={editingReading}
+          onCancelEdit={() => setEditingReading(null)}
+          onSubmitReading={handleSubmitReading}
+        />
+
+        <ReadingsList
+          readings={dayReadings}
+          allReadings={allReadings}
+          selectedDate={selectedDate}
+          loadingReadings={loadingReadings}
+          onSelectDate={(date) => setSelectedDate(date)}
+          onEdit={(reading) => {
+            setSelectedDate(reading.date);
+            setEditingReading(reading);
+          }}
+          onDelete={handleDeleteReading}
+        />
       </main>
     </div>
   );
