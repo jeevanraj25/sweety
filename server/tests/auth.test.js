@@ -13,11 +13,12 @@ vi.mock('../src/db/pool.js', () => ({
       }
 
       if (sql.includes('INSERT INTO users')) {
-        const [name, email, passwordHash] = params;
+        const [name, email, passwordHash, role = 'patient'] = params;
         const user = {
           id: nextUserId++,
           name,
           email,
+          role,
           password_hash: passwordHash,
           created_at: new Date().toISOString(),
         };
@@ -28,6 +29,7 @@ vi.mock('../src/db/pool.js', () => ({
               id: user.id,
               name: user.name,
               email: user.email,
+              role: user.role,
               created_at: user.created_at,
             },
           ],
@@ -46,6 +48,7 @@ vi.mock('../src/db/pool.js', () => ({
             id: u.id,
             name: u.name,
             email: u.email,
+            role: u.role,
             created_at: u.created_at,
           })),
         };
@@ -163,6 +166,28 @@ describe('Auth API (/api/auth)', () => {
       id: 1,
       name: 'Alex',
       email: 'alex@example.com',
+      role: 'patient',
     });
+  });
+
+  it('supports registering as doctor and rejects invalid roles', async () => {
+    const app = createApp();
+
+    const docRes = await request(app).post('/api/auth/register').send({
+      name: 'Dr. Carter',
+      email: 'carter@example.com',
+      password: 'secret123',
+      role: 'doctor',
+    });
+    expect(docRes.status).toBe(201);
+    expect(docRes.body.user.role).toBe('doctor');
+
+    const badRoleRes = await request(app).post('/api/auth/register').send({
+      name: 'Invalid',
+      email: 'badrole@example.com',
+      password: 'secret123',
+      role: 'admin',
+    });
+    expect(badRoleRes.status).toBe(400);
   });
 });

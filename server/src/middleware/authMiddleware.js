@@ -24,10 +24,25 @@ export function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'Invalid or expired token.' });
     }
 
-    req.user = { id: userId, email: payload.email };
+    req.user = {
+      id: userId,
+      email: payload.email,
+      role: payload.role || 'patient',
+    };
     return next();
   } catch (error) {
     console.log(error);
     return res.status(401).json({ error: 'Invalid or expired token.' });
   }
+}
+
+export function requireRole(...allowedRoles) {
+  return (req, res, next) => {
+    if (!req.user || !allowedRoles.includes(req.user.role)) {
+      return res.status(403).json({
+        error: 'You do not have permission to access this resource.',
+      });
+    }
+    return next();
+  };
 }
