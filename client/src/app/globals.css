@@ -1,35 +1,52 @@
-:root {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  color: #1e293b;
-  background-color: #f8fafc;
-  line-height: 1.5;
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
-* {
-  box-sizing: border-box;
+:root {
+  --radius: 0.625rem;
+  --background: oklch(0.985 0.002 247.839);
+  --foreground: oklch(0.145 0.017 257.417);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0.017 257.417);
+  --primary: oklch(0.488 0.165 256.45);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.962 0.008 247.896);
+  --secondary-foreground: oklch(0.205 0.024 257.568);
+  --muted: oklch(0.962 0.008 247.896);
+  --muted-foreground: oklch(0.551 0.023 257.417);
+  --accent: oklch(0.962 0.008 247.896);
+  --accent-foreground: oklch(0.205 0.024 257.568);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.912 0.013 255.508);
+  --input: oklch(0.912 0.013 255.508);
+  --ring: oklch(0.488 0.165 256.45);
 }
 
 body {
-  margin: 0;
-}
-
-.container {
-  max-width: 720px;
-  margin: 4rem auto;
-  padding: 2rem;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-}
-
-.subtitle {
-  color: #475569;
-}
-
-.status {
-  display: inline-block;
-  padding: 0.4rem 0.75rem;
-  border-radius: 6px;
-  background: #f1f5f9;
-  font-size: 0.9rem;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }

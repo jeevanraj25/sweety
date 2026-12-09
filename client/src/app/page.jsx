@@ -1,24 +1,26 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 
 export default function HomePage() {
-  const [apiStatus, setApiStatus] = useState('Checking API...');
+  const router = useRouter();
+  const { user, loading } = useAuth();
 
   useEffect(() => {
-    fetch(`${API_URL}/health`)
-      .then((res) => res.json())
-      .then((data) => setApiStatus(`API connected (${data.status})`))
-      .catch(() => setApiStatus('API unreachable (start server on port 5000)'));
-  }, []);
+    if (!loading) {
+      router.replace(user ? '/dashboard' : '/login');
+    }
+  }, [user, loading, router]);
 
   return (
-    <main className="container">
-      <h1>Sweety – Blood Glucose Tracker</h1>
-      <p className="subtitle">Next.js frontend setup complete.</p>
-      <p className="status">{apiStatus}</p>
+    <main className="flex min-h-screen items-center justify-center">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span>Loading Sweety...</span>
+      </div>
     </main>
   );
 }
