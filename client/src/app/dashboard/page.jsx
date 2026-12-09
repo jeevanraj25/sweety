@@ -11,6 +11,7 @@ import { SessionLoader } from '@/components/SessionLoader';
 import { ReadingForm } from '@/components/ReadingForm';
 import { ReadingsList } from '@/components/ReadingsList';
 import { ReportsSection } from '@/components/ReportsSection';
+import { MonthlyChart } from '@/components/MonthlyChart';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -32,6 +33,7 @@ export default function DashboardPage() {
   const [loadingReports, setLoadingReports] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [editingReading, setEditingReading] = useState(null);
+  const [chartRefreshKey, setChartRefreshKey] = useState(0);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -112,6 +114,7 @@ export default function DashboardPage() {
       });
     }
     setSelectedDate(date);
+    setChartRefreshKey((k) => k + 1);
     await Promise.all([
       fetchDayReadings(date),
       fetchAllReadings(page),
@@ -130,6 +133,7 @@ export default function DashboardPage() {
       if (nextPage !== page) {
         setPage(nextPage);
       }
+      setChartRefreshKey((k) => k + 1);
       await Promise.all([
         fetchDayReadings(selectedDate),
         fetchAllReadings(nextPage),
@@ -218,6 +222,8 @@ export default function DashboardPage() {
         />
 
         <ReportsSection reports={reports} loadingReports={loadingReports} />
+
+        <MonthlyChart reports={reports} refreshKey={chartRefreshKey} />
       </main>
     </div>
   );
