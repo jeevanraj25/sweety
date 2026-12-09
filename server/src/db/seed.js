@@ -7,11 +7,19 @@ const DEMO_USERS = [
     name: 'Demo Patient',
     email: 'demo@sweety.app',
     password: 'password123',
+    role: 'patient',
   },
   {
     name: 'Jane Doe',
     email: 'jane@sweety.app',
     password: 'password123',
+    role: 'patient',
+  },
+  {
+    name: 'Dr. Sam Carter',
+    email: 'doctor@sweety.app',
+    password: 'password123',
+    role: 'doctor',
   },
 ];
 
@@ -83,11 +91,11 @@ async function seed() {
     const passwordHash = await bcrypt.hash(user.password, 10);
 
     const res = await pool.query(
-      `INSERT INTO users (name, email, password_hash)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name
+      `INSERT INTO users (name, email, password_hash, role)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role
        RETURNING id, email`,
-      [user.name, user.email, passwordHash]
+      [user.name, user.email, passwordHash, user.role]
     );
     userIdsByEmail[user.email] = res.rows[0].id;
   }
@@ -121,10 +129,20 @@ async function seed() {
     [janeUserId, yesterdayStr, 'Morning (fasting)', 111]
   );
 
+  // Assign Demo Patient to Dr. Sam Carter (leave Jane Doe unassigned for isolation testing)
+  const doctorUserId = userIdsByEmail['doctor@sweety.app'];
+  await pool.query(
+    `INSERT INTO doctor_patients (doctor_id, patient_id)
+     VALUES ($1, $2)
+     ON CONFLICT (doctor_id, patient_id) DO NOTHING`,
+    [doctorUserId, demoUserId]
+  );
+
   console.log('Seeded demo users:');
   for (const user of DEMO_USERS) {
-    console.log(`- ${user.email} / ${user.password}`);
+    console.log(`- [${user.role}] ${user.email} / ${user.password}`);
   }
+  console.log('Assigned demo@sweety.app to doctor@sweety.app (jane@sweety.app remains unassigned).');
   console.log(`Seeded ${demoReadings.length} sample readings for demo@sweety.app (and 1 for jane@sweety.app).`);
 }
 
