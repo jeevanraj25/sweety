@@ -3,6 +3,7 @@ import cors from 'cors';
 import { pool } from './db/pool.js';
 import authRoutes from './routes/authRoutes.js';
 import readingRoutes from './routes/readingRoutes.js';
+import reportRoutes from './routes/reportRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -33,6 +34,7 @@ export function createApp() {
 
   app.use('/api/auth', authRoutes);
   app.use('/api/readings', readingRoutes);
+  app.use('/api/reports', reportRoutes);
 
 
 

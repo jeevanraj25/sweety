@@ -18,7 +18,7 @@ export function getTodayDateString() {
   return `${year}-${month}-${day}`;
 }
 
-function isValidCalendarDate(dateStr) {
+export function isValidCalendarDate(dateStr) {
   if (!DATE_REGEX.test(dateStr)) {
     return false;
   }
