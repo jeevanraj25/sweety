@@ -10,6 +10,18 @@ const DEMO_USERS = [
     role: 'patient',
   },
   {
+    name: 'Maya Patel',
+    email: 'maya@sweety.app',
+    password: 'password123',
+    role: 'patient',
+  },
+  {
+    name: 'Liam Brooks',
+    email: 'liam@sweety.app',
+    password: 'password123',
+    role: 'patient',
+  },
+  {
     name: 'Jane Doe',
     email: 'jane@sweety.app',
     password: 'password123',
@@ -23,65 +35,60 @@ const DEMO_USERS = [
   },
 ];
 
+const SLOTS = ['Morning (fasting)', 'After breakfast', 'After lunch', 'After dinner'];
+
 function formatDate(year, monthIndex, day) {
   const m = String(monthIndex + 1).padStart(2, '0');
   const d = String(day).padStart(2, '0');
   return `${year}-${m}-${d}`;
 }
 
-function buildSampleReadings() {
+function buildReadingsFromConfig({ todayValues, currentMonthOffsets, prevMonthDays }) {
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth();
   const todayDay = now.getDate();
 
   const readings = [];
-
-  // Today: leave 2 slots open so you can test adding, duplicate-slot, and 4/day limit
   const todayStr = formatDate(year, month, todayDay);
-  readings.push(
-    { date: todayStr, slot: 'Morning (fasting)', value: 96 },
-    { date: todayStr, slot: 'After breakfast', value: 132 }
-  );
 
-  // Earlier days in current month (Month-to-date test data)
-  const currentMonthSamples = [
-    { dayOffset: 1, entries: [92, 128, 141, 118] },
-    { dayOffset: 2, entries: [99, 138, 152, 126] },
-    { dayOffset: 4, entries: [94, 124, 136, 115] },
-  ];
-  const slots = ['Morning (fasting)', 'After breakfast', 'After lunch', 'After dinner'];
+  todayValues.forEach((value, idx) => {
+    readings.push({ date: todayStr, slot: SLOTS[idx], value });
+  });
 
-  for (const sample of currentMonthSamples) {
+  for (const sample of currentMonthOffsets) {
     const day = todayDay - sample.dayOffset;
     if (day >= 1) {
       const dateStr = formatDate(year, month, day);
       sample.entries.forEach((value, idx) => {
-        readings.push({ date: dateStr, slot: slots[idx], value });
+        readings.push({ date: dateStr, slot: SLOTS[idx], value });
       });
     }
   }
 
-  // Previous calendar month (Monthly report test data)
   const prevMonthDate = new Date(year, month - 1, 1);
   const prevYear = prevMonthDate.getFullYear();
   const prevMonth = prevMonthDate.getMonth();
 
-  const prevMonthDays = [
-    { day: 3, entries: [90, 125, 139, 120] },
-    { day: 10, entries: [102, 144, 160, 131] },
-    { day: 18, entries: [88, 119, 134, 114] },
-    { day: 25, entries: [97, 135, 149, 128] },
-  ];
-
   for (const sample of prevMonthDays) {
     const dateStr = formatDate(prevYear, prevMonth, sample.day);
     sample.entries.forEach((value, idx) => {
-      readings.push({ date: dateStr, slot: slots[idx], value });
+      readings.push({ date: dateStr, slot: SLOTS[idx], value });
     });
   }
 
   return readings;
+}
+
+async function insertReadingsForUser(userId, readings) {
+  for (const reading of readings) {
+    await pool.query(
+      `INSERT INTO readings (user_id, reading_date, slot, value)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, reading_date, slot) DO NOTHING`,
+      [userId, reading.date, reading.slot, reading.value]
+    );
+  }
 }
 
 async function seed() {
@@ -100,20 +107,49 @@ async function seed() {
     userIdsByEmail[user.email] = res.rows[0].id;
   }
 
-  const demoUserId = userIdsByEmail['demo@sweety.app'];
-  const demoReadings = buildSampleReadings();
+  // 1. Demo Patient (today has 2 open slots; full current + previous month data)
+  const demoReadings = buildReadingsFromConfig({
+    todayValues: [96, 132],
+    currentMonthOffsets: [
+      { dayOffset: 1, entries: [92, 128, 141, 118] },
+      { dayOffset: 2, entries: [99, 138, 152, 126] },
+      { dayOffset: 4, entries: [94, 124, 136, 115] },
+    ],
+    prevMonthDays: [
+      { day: 3, entries: [90, 125, 139, 120] },
+      { day: 10, entries: [102, 144, 160, 131] },
+      { day: 18, entries: [88, 119, 134, 114] },
+      { day: 25, entries: [97, 135, 149, 128] },
+    ],
+  });
+  await insertReadingsForUser(userIdsByEmail['demo@sweety.app'], demoReadings);
 
-  for (const reading of demoReadings) {
-    await pool.query(
-      `INSERT INTO readings (user_id, reading_date, slot, value)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (user_id, reading_date, slot) DO NOTHING`,
-      [demoUserId, reading.date, reading.slot, reading.value]
-    );
-  }
+  // 2. Maya Patel (higher post-meal readings across current + previous month)
+  const mayaReadings = buildReadingsFromConfig({
+    todayValues: [118, 168, 184],
+    currentMonthOffsets: [
+      { dayOffset: 1, entries: [112, 162, 179, 155] },
+      { dayOffset: 3, entries: [121, 174, 192, 160] },
+    ],
+    prevMonthDays: [
+      { day: 5, entries: [115, 166, 185, 152] },
+      { day: 14, entries: [124, 178, 198, 164] },
+      { day: 22, entries: [110, 158, 172, 149] },
+    ],
+  });
+  await insertReadingsForUser(userIdsByEmail['maya@sweety.app'], mayaReadings);
 
-  // Seed one reading for Jane Doe to verify user isolation
-  const janeUserId = userIdsByEmail['jane@sweety.app'];
+  // 3. Liam Brooks (well-controlled current month readings; empty previous month for empty-state variety)
+  const liamReadings = buildReadingsFromConfig({
+    todayValues: [86, 114, 122, 108],
+    currentMonthOffsets: [
+      { dayOffset: 2, entries: [89, 116, 126, 111] },
+    ],
+    prevMonthDays: [],
+  });
+  await insertReadingsForUser(userIdsByEmail['liam@sweety.app'], liamReadings);
+
+  // 4. Jane Doe (unassigned to Dr. Sam Carter for isolation testing)
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
   const yesterdayStr = formatDate(
@@ -121,29 +157,28 @@ async function seed() {
     yesterday.getMonth(),
     yesterday.getDate()
   );
+  await insertReadingsForUser(userIdsByEmail['jane@sweety.app'], [
+    { date: yesterdayStr, slot: 'Morning (fasting)', value: 111 },
+  ]);
 
-  await pool.query(
-    `INSERT INTO readings (user_id, reading_date, slot, value)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (user_id, reading_date, slot) DO NOTHING`,
-    [janeUserId, yesterdayStr, 'Morning (fasting)', 111]
-  );
-
-  // Assign Demo Patient to Dr. Sam Carter (leave Jane Doe unassigned for isolation testing)
+  // Assign Demo Patient, Maya Patel, and Liam Brooks to Dr. Sam Carter
   const doctorUserId = userIdsByEmail['doctor@sweety.app'];
-  await pool.query(
-    `INSERT INTO doctor_patients (doctor_id, patient_id)
-     VALUES ($1, $2)
-     ON CONFLICT (doctor_id, patient_id) DO NOTHING`,
-    [doctorUserId, demoUserId]
-  );
+  for (const patientEmail of ['demo@sweety.app', 'maya@sweety.app', 'liam@sweety.app']) {
+    await pool.query(
+      `INSERT INTO doctor_patients (doctor_id, patient_id)
+       VALUES ($1, $2)
+       ON CONFLICT (doctor_id, patient_id) DO NOTHING`,
+      [doctorUserId, userIdsByEmail[patientEmail]]
+    );
+  }
 
   console.log('Seeded demo users:');
   for (const user of DEMO_USERS) {
     console.log(`- [${user.role}] ${user.email} / ${user.password}`);
   }
-  console.log('Assigned demo@sweety.app to doctor@sweety.app (jane@sweety.app remains unassigned).');
-  console.log(`Seeded ${demoReadings.length} sample readings for demo@sweety.app (and 1 for jane@sweety.app).`);
+  console.log(
+    'Assigned demo@sweety.app, maya@sweety.app, and liam@sweety.app to doctor@sweety.app (jane@sweety.app remains unassigned).'
+  );
 }
 
 seed()

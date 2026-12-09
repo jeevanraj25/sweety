@@ -18,12 +18,23 @@ vi.mock('../src/db/pool.js', () => ({
     query: vi.fn(async (sql, params = []) => {
       if (sql.includes('FROM doctor_patients dp') && sql.includes('dp.patient_id = $2')) {
         const [doctorId, patientId] = params;
-        const assigned = mockAssignments.some(
+        const assignment = mockAssignments.find(
           (a) => a.doctor_id === doctorId && a.patient_id === patientId
         );
-        if (!assigned) return { rows: [] };
+        if (!assignment) return { rows: [] };
         const patient = mockUsers.find((u) => u.id === patientId && u.role === 'patient');
-        return { rows: patient ? [{ id: patient.id, name: patient.name, email: patient.email }] : [] };
+        return {
+          rows: patient
+            ? [
+                {
+                  id: patient.id,
+                  name: patient.name,
+                  email: patient.email,
+                  assigned_at: assignment.assigned_at,
+                },
+              ]
+            : [],
+        };
       }
 
       if (sql.includes('FROM doctor_patients dp') && sql.includes('WHERE dp.doctor_id = $1')) {
@@ -32,49 +43,54 @@ vi.mock('../src/db/pool.js', () => ({
           .filter((a) => a.doctor_id === doctorId)
           .map((a) => {
             const u = mockUsers.find((usr) => usr.id === a.patient_id && usr.role === 'patient');
-            return u ? { id: u.id, name: u.name, email: u.email, assigned_at: a.assigned_at } : null;
+            if (!u) return null;
+            const userReadings = mockReadings.filter((r) => r.user_id === u.id);
+            const latestReadingDate =
+              userReadings.length > 0
+                ? [...userReadings].sort((x, y) => y.reading_date.localeCompare(x.reading_date))[0]
+                    .reading_date
+                : null;
+            return {
+              id: u.id,
+              name: u.name,
+              email: u.email,
+              assigned_at: a.assigned_at,
+              total_readings: userReadings.length,
+              latest_reading_date: latestReadingDate,
+            };
           })
           .filter(Boolean)
           .sort((a, b) => a.name.localeCompare(b.name));
         return { rows };
       }
 
-      if (sql.includes('SELECT id, name, email, role') && sql.includes('FROM users')) {
-        const [email] = params;
-        return { rows: mockUsers.filter((u) => u.email === email) };
-      }
-
-      if (sql.includes('SELECT doctor_id') && sql.includes('FROM doctor_patients')) {
-        const [doctorId, patientId] = params;
-        return {
-          rows: mockAssignments.filter(
-            (a) => a.doctor_id === doctorId && a.patient_id === patientId
-          ),
-        };
-      }
-
-      if (sql.includes('INSERT INTO doctor_patients')) {
-        const [doctorId, patientId] = params;
-        const assignedAt = new Date().toISOString();
-        mockAssignments.push({ doctor_id: doctorId, patient_id: patientId, assigned_at: assignedAt });
-        return { rows: [{ assigned_at: assignedAt }] };
+      if (sql.includes('FROM readings') && sql.includes('COUNT(*)::int AS total')) {
+        const userId = params[0];
+        let rows = mockReadings.filter((r) => r.user_id === userId);
+        if (params.length >= 3) {
+          rows = rows.filter((r) => r.reading_date >= params[1] && r.reading_date <= params[2]);
+        }
+        return { rows: [{ total: rows.length }] };
       }
 
       if (sql.includes('FROM readings') && sql.includes('user_id = $1')) {
-        const [userId, startDate, endDate] = params;
-        const rows = mockReadings
-          .filter(
-            (r) =>
-              r.user_id === userId &&
-              r.reading_date >= startDate &&
-              r.reading_date <= endDate
-          )
-          .sort((a, b) => {
-            if (a.reading_date !== b.reading_date) {
-              return a.reading_date.localeCompare(b.reading_date);
-            }
-            return (SLOT_ORDER[a.slot] || 99) - (SLOT_ORDER[b.slot] || 99);
-          });
+        const userId = params[0];
+        let rows = mockReadings.filter((r) => r.user_id === userId);
+        if (sql.includes('reading_date >= $2 AND reading_date <= $3')) {
+          rows = rows.filter((r) => r.reading_date >= params[1] && r.reading_date <= params[2]);
+        }
+        rows = [...rows].sort((a, b) => {
+          const cmp = sql.includes('ORDER BY reading_date DESC')
+            ? b.reading_date.localeCompare(a.reading_date)
+            : a.reading_date.localeCompare(b.reading_date);
+          if (cmp !== 0) return cmp;
+          return (SLOT_ORDER[a.slot] || 99) - (SLOT_ORDER[b.slot] || 99);
+        });
+        if (sql.includes('LIMIT')) {
+          const limit = params[params.length - 2];
+          const offset = params[params.length - 1];
+          rows = rows.slice(offset, offset + limit);
+        }
         return { rows };
       }
 
@@ -137,7 +153,7 @@ describe('Doctor API (/api/doctor)', () => {
     expect(forbiddenReports.status).toBe(403);
   });
 
-  it('lists only patients assigned to the logged-in doctor', async () => {
+  it('lists only patients assigned to the logged-in doctor with reading summary', async () => {
     const app = createApp();
 
     const doc3Res = await request(app)
@@ -149,9 +165,10 @@ describe('Doctor API (/api/doctor)', () => {
       id: 1,
       name: 'Demo Patient',
       email: 'demo@sweety.app',
+      totalReadings: 2,
+      latestReadingDate: '2026-10-15',
     });
 
-    // Doctor 4 has no assigned patients
     const doc4Res = await request(app)
       .get('/api/doctor/patients')
       .set('Authorization', `Bearer ${tokenFor(4, 'doctor')}`);
@@ -159,7 +176,7 @@ describe('Doctor API (/api/doctor)', () => {
     expect(doc4Res.body.patients).toEqual([]);
   });
 
-  it('allows doctor to view assigned patient reports and blocks unassigned patients', async () => {
+  it('allows doctor to view assigned patient reports and readings while blocking unassigned patients', async () => {
     const app = createApp();
     const docToken = tokenFor(3, 'doctor');
 
@@ -167,7 +184,7 @@ describe('Doctor API (/api/doctor)', () => {
       .get('/api/doctor/patients/1/reports?date=2026-10-15')
       .set('Authorization', `Bearer ${docToken}`);
     expect(assignedRes.status).toBe(200);
-    expect(assignedRes.body.patient).toEqual({
+    expect(assignedRes.body.patient).toMatchObject({
       id: 1,
       name: 'Demo Patient',
       email: 'demo@sweety.app',
@@ -179,6 +196,12 @@ describe('Doctor API (/api/doctor)', () => {
       average: 118,
       isEmpty: false,
     });
+
+    const readingsRes = await request(app)
+      .get('/api/doctor/patients/1/readings?from=2026-10-01&to=2026-10-15&limit=20')
+      .set('Authorization', `Bearer ${docToken}`);
+    expect(readingsRes.status).toBe(200);
+    expect(readingsRes.body.readings).toHaveLength(2);
 
     const unassignedRes = await request(app)
       .get('/api/doctor/patients/2/reports?date=2026-10-15')

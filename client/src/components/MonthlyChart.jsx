@@ -37,7 +37,7 @@ function sortChronological(readings) {
   });
 }
 
-export function MonthlyChart({ reports, refreshKey }) {
+export function MonthlyChart({ reports, refreshKey = 0, endpointPrefix = '/readings' }) {
   const [period, setPeriod] = useState('monthToDate');
   const [readings, setReadings] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -59,7 +59,7 @@ export function MonthlyChart({ reports, refreshKey }) {
       setActiveIndex(null);
       try {
         const page1 = await apiRequest(
-          `/readings?from=${encodeURIComponent(startDate)}&to=${encodeURIComponent(
+          `${endpointPrefix}?from=${encodeURIComponent(startDate)}&to=${encodeURIComponent(
             endDate
           )}&page=1&limit=100`
         );
@@ -67,7 +67,7 @@ export function MonthlyChart({ reports, refreshKey }) {
 
         if (page1.pagination?.hasNextPage) {
           const page2 = await apiRequest(
-            `/readings?from=${encodeURIComponent(startDate)}&to=${encodeURIComponent(
+            `${endpointPrefix}?from=${encodeURIComponent(startDate)}&to=${encodeURIComponent(
               endDate
             )}&page=2&limit=100`
           );
@@ -92,7 +92,7 @@ export function MonthlyChart({ reports, refreshKey }) {
     return () => {
       cancelled = true;
     };
-  }, [startDate, endDate, refreshKey]);
+  }, [startDate, endDate, refreshKey, endpointPrefix]);
 
   const chart = useMemo(() => {
     if (readings.length === 0) return null;

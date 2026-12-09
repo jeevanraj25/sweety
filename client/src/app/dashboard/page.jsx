@@ -38,6 +38,8 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!loading && !user) {
       router.replace('/login');
+    } else if (!loading && user?.role === 'doctor') {
+      router.replace('/doctor');
     }
   }, [user, loading, router]);
 
@@ -144,7 +146,7 @@ export default function DashboardPage() {
     }
   }
 
-  if (loading || !user) {
+  if (loading || !user || user.role === 'doctor') {
     return <SessionLoader message="Checking session..." />;
   }
 

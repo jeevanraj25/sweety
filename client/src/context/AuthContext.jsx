@@ -53,10 +53,10 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
-  const register = useCallback(async ({ name, email, password }) => {
+  const register = useCallback(async ({ name, email, password, role = 'patient' }) => {
     const data = await apiRequest('/auth/register', {
       method: 'POST',
-      body: { name, email, password },
+      body: { name, email, password, role },
     });
     setStoredToken(data.token);
     setToken(data.token);

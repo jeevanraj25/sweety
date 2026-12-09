@@ -11,7 +11,11 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!loading) {
-      router.replace(user ? '/dashboard' : '/login');
+      if (!user) {
+        router.replace('/login');
+      } else {
+        router.replace(user.role === 'doctor' ? '/doctor' : '/dashboard');
+      }
     }
   }, [user, loading, router]);
 

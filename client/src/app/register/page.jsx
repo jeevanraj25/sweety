@@ -27,6 +27,7 @@ export default function RegisterPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState('patient');
   const [touched, setTouched] = useState({ name: false, email: false, password: false });
   const [fieldErrors, setFieldErrors] = useState({ name: '', email: '', password: '' });
   const [serverError, setServerError] = useState('');
@@ -34,7 +35,7 @@ export default function RegisterPage() {
 
   useEffect(() => {
     if (!loading && user) {
-      router.replace('/dashboard');
+      router.replace(user.role === 'doctor' ? '/doctor' : '/dashboard');
     }
   }, [user, loading, router]);
 
@@ -94,8 +95,8 @@ export default function RegisterPage() {
 
     setSubmitting(true);
     try {
-      await register({ name, email, password });
-      router.replace('/dashboard');
+      const data = await register({ name, email, password, role });
+      router.replace(data.user?.role === 'doctor' ? '/doctor' : '/dashboard');
     } catch (err) {
       setServerError(err.message || 'Could not create account.');
     } finally {
@@ -176,6 +177,19 @@ export default function RegisterPage() {
               {fieldErrors.password && (
                 <p className="text-xs text-destructive">{fieldErrors.password}</p>
               )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="role">Account Type</Label>
+              <select
+                id="role"
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="patient">Patient</option>
+                <option value="doctor">Doctor</option>
+              </select>
             </div>
 
             <Button type="submit" className="w-full" disabled={submitting}>

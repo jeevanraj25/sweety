@@ -33,7 +33,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!loading && user) {
-      router.replace('/dashboard');
+      router.replace(user.role === 'doctor' ? '/doctor' : '/dashboard');
     }
   }, [user, loading, router]);
 
@@ -77,8 +77,8 @@ export default function LoginPage() {
 
     setSubmitting(true);
     try {
-      await login({ email, password });
-      router.replace('/dashboard');
+      const data = await login({ email, password });
+      router.replace(data.user?.role === 'doctor' ? '/doctor' : '/dashboard');
     } catch (err) {
       setServerError(err.message || 'Invalid email or password.');
     } finally {
@@ -86,8 +86,8 @@ export default function LoginPage() {
     }
   }
 
-  function fillDemoCredentials() {
-    setEmail('demo@sweety.app');
+  function fillDemoCredentials(demoEmail) {
+    setEmail(demoEmail);
     setPassword('password123');
     setTouched({ email: true, password: true });
     setFieldErrors({ email: '', password: '' });
@@ -155,19 +155,28 @@ export default function LoginPage() {
               {submitting ? 'Signing in...' : 'Log in'}
             </Button>
 
-            <div className="rounded-lg border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="font-medium text-foreground">Demo account</p>
-                  <p>demo@sweety.app / password123</p>
-                </div>
+            <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">Demo accounts (password: password123)</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>Patient: demo@sweety.app</span>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={fillDemoCredentials}
+                  onClick={() => fillDemoCredentials('demo@sweety.app')}
                 >
-                  Fill demo
+                  Fill patient
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>Doctor: doctor@sweety.app</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => fillDemoCredentials('doctor@sweety.app')}
+                >
+                  Fill doctor
                 </Button>
               </div>
             </div>
