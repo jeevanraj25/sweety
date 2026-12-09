@@ -116,6 +116,25 @@ async function ensureDayConstraints(userId, date, slot, excludeReadingId = null)
   }
 }
 
+function parsePaginationParam(raw, fallback, { min = 1, max = 100, label }) {
+  if (raw === undefined || raw === '') return fallback;
+  const trimmed = String(raw).trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw Object.assign(
+      new Error(`${label} must be a whole number between ${min} and ${max}.`),
+      { status: 400 }
+    );
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw Object.assign(
+      new Error(`${label} must be a whole number between ${min} and ${max}.`),
+      { status: 400 }
+    );
+  }
+  return parsed;
+}
+
 export async function listReadings(userId, filters = {}) {
   const conditions = ['user_id = $1'];
   const params = [userId];
@@ -143,10 +162,37 @@ export async function listReadings(userId, filters = {}) {
     }
   }
 
+  const page = parsePaginationParam(filters.page, 1, {
+    min: 1,
+    max: 100000,
+    label: 'Page',
+  });
+  const limit = parsePaginationParam(filters.limit, 20, {
+    min: 1,
+    max: 100,
+    label: 'Limit',
+  });
+  const offset = (page - 1) * limit;
+
+  const whereClause = conditions.join(' AND ');
+
+  const countResult = await pool.query(
+    `SELECT COUNT(*)::int AS total
+     FROM readings
+     WHERE ${whereClause}`,
+    params
+  );
+  const total = countResult.rows[0]?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+
+  const dataParams = [...params, limit, offset];
+  const limitParamIdx = params.length + 1;
+  const offsetParamIdx = params.length + 2;
+
   const result = await pool.query(
     `SELECT id, user_id, reading_date, slot, value, created_at, updated_at
      FROM readings
-     WHERE ${conditions.join(' AND ')}
+     WHERE ${whereClause}
      ORDER BY reading_date DESC,
        CASE slot
          WHEN 'Morning (fasting)' THEN 1
@@ -154,11 +200,22 @@ export async function listReadings(userId, filters = {}) {
          WHEN 'After lunch' THEN 3
          WHEN 'After dinner' THEN 4
          ELSE 5
-       END ASC`,
-    params
+       END ASC
+     LIMIT $${limitParamIdx} OFFSET $${offsetParamIdx}`,
+    dataParams
   );
 
-  return result.rows.map(formatReading);
+  return {
+    readings: result.rows.map(formatReading),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPrevPage: page > 1,
+    },
+  };
 }
 
 export async function getReadingById(userId, readingId) {

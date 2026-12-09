@@ -16,12 +16,17 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
+const PAGE_LIMIT = 20;
+
 export default function DashboardPage() {
   const router = useRouter();
   const { user, loading } = useAuth();
 
   const [selectedDate, setSelectedDate] = useState(() => getTodayDateString());
+  const [dayReadings, setDayReadings] = useState([]);
   const [allReadings, setAllReadings] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState(null);
   const [loadingReadings, setLoadingReadings] = useState(true);
   const [reports, setReports] = useState(null);
   const [loadingReports, setLoadingReports] = useState(true);
@@ -34,19 +39,40 @@ export default function DashboardPage() {
     }
   }, [user, loading, router]);
 
-  const fetchReadings = useCallback(async () => {
-    if (!user) return;
-    setLoadingReadings(true);
-    setLoadError('');
-    try {
-      const data = await apiRequest('/readings');
-      setAllReadings(data.readings || []);
-    } catch (err) {
-      setLoadError(err.message || 'Failed to load readings.');
-    } finally {
-      setLoadingReadings(false);
-    }
-  }, [user]);
+  const fetchDayReadings = useCallback(
+    async (targetDate) => {
+      if (!user) return;
+      try {
+        const data = await apiRequest(
+          `/readings?date=${encodeURIComponent(targetDate)}&page=1&limit=20`
+        );
+        setDayReadings(data.readings || []);
+      } catch (err) {
+        setLoadError(err.message || 'Failed to load daily readings.');
+      }
+    },
+    [user]
+  );
+
+  const fetchAllReadings = useCallback(
+    async (targetPage) => {
+      if (!user) return;
+      setLoadingReadings(true);
+      setLoadError('');
+      try {
+        const data = await apiRequest(
+          `/readings?page=${targetPage}&limit=${PAGE_LIMIT}`
+        );
+        setAllReadings(data.readings || []);
+        setPagination(data.pagination || null);
+      } catch (err) {
+        setLoadError(err.message || 'Failed to load readings.');
+      } finally {
+        setLoadingReadings(false);
+      }
+    },
+    [user]
+  );
 
   const fetchReports = useCallback(
     async (targetDate) => {
@@ -65,12 +91,13 @@ export default function DashboardPage() {
   );
 
   useEffect(() => {
-    fetchReadings();
-  }, [fetchReadings]);
+    fetchDayReadings(selectedDate);
+    fetchReports(selectedDate);
+  }, [fetchDayReadings, fetchReports, selectedDate]);
 
   useEffect(() => {
-    fetchReports(selectedDate);
-  }, [fetchReports, selectedDate]);
+    fetchAllReadings(page);
+  }, [fetchAllReadings, page]);
 
   async function handleSubmitReading({ id, date, slot, value }) {
     if (id) {
@@ -85,7 +112,11 @@ export default function DashboardPage() {
       });
     }
     setSelectedDate(date);
-    await Promise.all([fetchReadings(), fetchReports(date)]);
+    await Promise.all([
+      fetchDayReadings(date),
+      fetchAllReadings(page),
+      fetchReports(date),
+    ]);
   }
 
   async function handleDeleteReading(id) {
@@ -95,7 +126,15 @@ export default function DashboardPage() {
       if (editingReading?.id === id) {
         setEditingReading(null);
       }
-      await Promise.all([fetchReadings(), fetchReports(selectedDate)]);
+      const nextPage = allReadings.length === 1 && page > 1 ? page - 1 : page;
+      if (nextPage !== page) {
+        setPage(nextPage);
+      }
+      await Promise.all([
+        fetchDayReadings(selectedDate),
+        fetchAllReadings(nextPage),
+        fetchReports(selectedDate),
+      ]);
     } catch (err) {
       setLoadError(err.message || 'Failed to delete reading.');
     }
@@ -105,7 +144,6 @@ export default function DashboardPage() {
     return <SessionLoader message="Checking session..." />;
   }
 
-  const dayReadings = allReadings.filter((r) => r.date === selectedDate);
   const today = getTodayDateString();
 
   return (
@@ -167,8 +205,10 @@ export default function DashboardPage() {
         <ReadingsList
           readings={dayReadings}
           allReadings={allReadings}
+          pagination={pagination}
           selectedDate={selectedDate}
           loadingReadings={loadingReadings}
+          onPageChange={(nextPage) => setPage(nextPage)}
           onSelectDate={(date) => setSelectedDate(date)}
           onEdit={(reading) => {
             setSelectedDate(reading.date);

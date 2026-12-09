@@ -8,14 +8,16 @@ import {
 
 export async function getReadings(req, res) {
   try {
-    const readings = await listReadings(req.user.id, {
+    const data = await listReadings(req.user.id, {
       date: req.query.date,
       from: req.query.from,
       to: req.query.to,
+      page: req.query.page,
+      limit: req.query.limit,
     });
     return res.status(200).json({
       message: 'Readings fetched successfully.',
-      readings,
+      ...data,
     });
   } catch (error) {
     console.log(error);

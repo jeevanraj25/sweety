@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
 import { formatDisplayDate } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -16,8 +16,10 @@ import {
 export function ReadingsList({
   readings,
   allReadings,
+  pagination,
   selectedDate,
   loadingReadings,
+  onPageChange,
   onSelectDate,
   onEdit,
   onDelete,
@@ -27,6 +29,7 @@ export function ReadingsList({
   const [deletingId, setDeletingId] = useState(null);
 
   const visibleReadings = viewMode === 'day' ? readings : allReadings;
+  const totalAll = pagination?.total ?? allReadings.length;
 
   async function handleConfirmDelete(id) {
     setDeletingId(id);
@@ -51,7 +54,7 @@ export function ReadingsList({
             <CardDescription>
               {viewMode === 'day'
                 ? `${readings.length} of 4 daily slots recorded`
-                : `${allReadings.length} total reading${allReadings.length === 1 ? '' : 's'} recorded`}
+                : `${totalAll} total reading${totalAll === 1 ? '' : 's'} recorded`}
             </CardDescription>
           </div>
 
@@ -76,13 +79,13 @@ export function ReadingsList({
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              All ({allReadings.length})
+              All ({totalAll})
             </button>
           </div>
         </div>
       </CardHeader>
 
-      <CardContent>
+      <CardContent className="space-y-4">
         {loadingReadings ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
             Loading readings...
@@ -168,6 +171,36 @@ export function ReadingsList({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {viewMode === 'all' && pagination && pagination.total > 0 && (
+          <div className="flex flex-col items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground sm:flex-row">
+            <span>
+              Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!pagination.hasPrevPage || loadingReadings}
+                onClick={() => onPageChange(pagination.page - 1)}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!pagination.hasNextPage || loadingReadings}
+                onClick={() => onPageChange(pagination.page + 1)}
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
           </div>
         )}
       </CardContent>

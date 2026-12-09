@@ -78,12 +78,24 @@ vi.mock('../src/db/pool.js', () => ({
         if (sql.includes('reading_date = $2')) {
           rows = rows.filter((r) => r.reading_date === params[1]);
         }
+
+        if (sql.includes('COUNT(*)::int AS total')) {
+          return { rows: [{ total: rows.length }] };
+        }
+
         rows = [...rows].sort((a, b) => {
           if (a.reading_date !== b.reading_date) {
             return b.reading_date.localeCompare(a.reading_date);
           }
           return (SLOT_ORDER[a.slot] || 99) - (SLOT_ORDER[b.slot] || 99);
         });
+
+        if (sql.includes('LIMIT')) {
+          const limit = params[params.length - 2];
+          const offset = params[params.length - 1];
+          rows = rows.slice(offset, offset + limit);
+        }
+
         return { rows };
       }
 
@@ -269,5 +281,61 @@ describe('Readings API (/api/readings)', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('Date cannot be in the future.');
+  });
+
+  it('paginates GET /api/readings with ?page and ?limit', async () => {
+    const app = createApp();
+    const token = tokenFor(1);
+    const today = getTodayDateString();
+
+    for (const [slot, value] of [
+      ['Morning (fasting)', 95],
+      ['After breakfast', 125],
+      ['After lunch', 145],
+      ['After dinner', 130],
+    ]) {
+      await request(app)
+        .post('/api/readings')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ date: today, slot, value });
+    }
+
+    const page1 = await request(app)
+      .get('/api/readings?page=1&limit=2')
+      .set('Authorization', `Bearer ${token}`);
+    expect(page1.status).toBe(200);
+    expect(page1.body.readings).toHaveLength(2);
+    expect(page1.body.pagination).toEqual({
+      page: 1,
+      limit: 2,
+      total: 4,
+      totalPages: 2,
+      hasNextPage: true,
+      hasPrevPage: false,
+    });
+
+    const page2 = await request(app)
+      .get('/api/readings?page=2&limit=2')
+      .set('Authorization', `Bearer ${token}`);
+    expect(page2.status).toBe(200);
+    expect(page2.body.readings).toHaveLength(2);
+    expect(page2.body.pagination).toEqual({
+      page: 2,
+      limit: 2,
+      total: 4,
+      totalPages: 2,
+      hasNextPage: false,
+      hasPrevPage: true,
+    });
+
+    const badPage = await request(app)
+      .get('/api/readings?page=0&limit=20')
+      .set('Authorization', `Bearer ${token}`);
+    expect(badPage.status).toBe(400);
+
+    const badLimit = await request(app)
+      .get('/api/readings?page=1&limit=200')
+      .set('Authorization', `Bearer ${token}`);
+    expect(badLimit.status).toBe(400);
   });
 });
